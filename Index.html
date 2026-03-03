@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Procurement Module - Manufacturing ERP</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/recharts/umd/Recharts.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .glass-effect { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        .sidebar-gradient { background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%); }
+        .card-hover { transition: all 0.3s ease; }
+        .card-hover:hover { transform: translateY(-2px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+        .animate-fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .status-badge { @apply px-2 py-1 rounded-full text-xs font-medium; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const { 
+            LayoutDashboard, ShoppingCart, Truck, Users, FileText, 
+            TrendingUp, Bell, Search, Plus, Filter, Download, 
+            MoreVertical, CheckCircle, Clock, AlertCircle, 
+            ChevronDown, ChevronRight, Package, DollarSign,
+            Calendar, BarChart3, PieChart, ArrowUpRight, ArrowDownRight
+        } = lucide;
+
+        const { 
+            BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
+            LineChart, Line, PieChart: RePieChart, Pie, Cell, AreaChart, Area 
+        } = Recharts;
+
+        // Mock Data
+        const mockSuppliers = [
+            { id: 1, name: "Industrial Metals Corp", category: "Raw Materials", rating: 4.8, onTimeDelivery: 96, status: "Active", spend: 1250000 },
+            { id: 2, name: "Precision Parts Ltd", category: "Components", rating: 4.5, onTimeDelivery: 89, status: "Active", spend: 890000 },
+            { id: 3, name: "Global Chemicals Inc", category: "Chemicals", rating: 4.2, onTimeDelivery: 92, status: "Under Review", spend: 650000 },
+            { id: 4, name: "Fastener Solutions", category: "Hardware", rating: 4.9, onTimeDelivery: 98, status: "Active", spend: 320000 },
+            { id: 5, name: "Electronics Supply Co", category: "Electronics", rating: 3.8, onTimeDelivery: 78, status: "At Risk", spend: 780000 },
+        ];
+
+        const mockPurchaseOrders = [
+            { id: "PO-2024-001", supplier: "Industrial Metals Corp", items: 12, total: 45000, status: "Approved", date: "2024-03-01", priority: "High" },
+            { id: "PO-2024-002", supplier: "Precision Parts Ltd", items: 8, total: 28000, status: "Pending", date: "2024-03-02", priority: "Medium" },
+            { id: "PO-2024-003", supplier: "Global Chemicals Inc", items: 5, total: 15000, status: "Received", date: "2024-02-28", priority: "Low" },
+            { id: "PO-2024-004", supplier: "Fastener Solutions", items: 25, total: 8200, status: "Draft", date: "2024-03-03", priority: "Medium" },
+            { id: "PO-2024-005", supplier: "Electronics Supply Co", items: 15, total: 67000, status: "Approved", date: "2024-03-01", priority: "High" },
+            { id: "PO-2024-006", supplier: "Industrial Metals Corp", items: 6, total: 23000, status: "Pending", date: "2024-03-04", priority: "High" },
+        ];
+
+        const mockRequisitions = [
+            { id: "PR-2024-089", requestor: "John Smith", department: "Production", items: 3, total: 12500, status: "Pending Approval", date: "2024-03-03" },
+            { id: "PR-2024-088", requestor: "Sarah Chen", department: "Maintenance", items: 5, total: 3400, status: "Approved", date: "2024-03-02" },
+            { id: "PR-2024-087", requestor: "Mike Johnson", department: "R&D", items: 2, total: 8900, status: "Rejected", date: "2024-03-01" },
+            { id: "PR-2024-086", requestor: "Lisa Wang", department: "Production", items: 8, total: 22100, status: "Converted to PO", date: "2024-02-29" },
+        ];
+
+        const spendData = [
+            { month: 'Jan', spend: 450000, budget: 500000 },
+            { month: 'Feb', spend: 520000, budget: 500000 },
+            { month: 'Mar', spend: 380000, budget: 500000 },
+            { month: 'Apr', spend: 490000, budget: 500000 },
+            { month: 'May', spend: 610000, budget: 550000 },
+            { month: 'Jun', spend: 430000, budget: 550000 },
+        ];
+
+        const categoryData = [
+            { name: 'Raw Materials', value: 45, color: '#3b82f6' },
+            { name: 'Components', value: 25, color: '#8b5cf6' },
+            { name: 'Chemicals', value: 15, color: '#10b981' },
+            { name: 'Electronics', value: 10, color: '#f59e0b' },
+            { name: 'Other', value: 5, color: '#6b7280' },
+        ];
+
+        // Components
+        const Sidebar = ({ activeTab, setActiveTab }) => {
+            const menuItems = [
+                { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+                { id: 'requisitions', label: 'Requisitions', icon: FileText },
+                { id: 'purchase-orders', label: 'Purchase Orders', icon: ShoppingCart },
+                { id: 'suppliers', label: 'Suppliers', icon: Truck },
+                { id: 'rfq', label: 'RFQ Management', icon: BarChart3 },
+                { id: 'receipts', label: 'Goods Receipt', icon: Package },
+                { id: 'analytics', label: 'Spend Analytics', icon: TrendingUp },
+            ];
+
+            return (
+                <div className="sidebar-gradient w-64 min-h-screen text-white flex flex-col fixed left-0 top-0">
+                    <div className="p-6 border-b border-slate-700">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center">
+                                <Package className="w-6 h-6" />
+                            </div>
+                            <div>
+                                <h1 className="font-bold text-lg">ManufacturX</h1>
+                                <p className="text-xs text-slate-400">ERP System</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <nav className="flex-1 p-4 space-y-1">
+                        {menuItems.map(item => {
+                            const Icon = item.icon;
+                            return (
+                                <button
+                                    key={item.id}
+                                    onClick={() => setActiveTab(item.id)}
+                                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
+                                        activeTab === item.id 
+                                            ? 'bg-blue-600 text-white' 
+                                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                                    }`}
+                                >
+                                    <Icon className="w-5 h-5" />
+                                    <span className="font-medium">{item.label}</span>
+                                </button>
+                            );
+                        })}
+                    </nav>
+
+                    <div className="p-4 border-t border-slate-700">
+                        <div className="flex items-center gap-3 px-4 py-3 text-slate-300">
+                            <div className="w-8 h-8 bg-slate-600 rounded-full flex items-center justify-center">
+                                <Users className="w-4 h-4" />
+                            </div>
+                            <div className="flex-1">
+                                <p className="text-sm font-medium text-white">Procurement Team</p>
+                                <p className="text-xs text-slate-400">5 members online</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Header = ({ title, subtitle }) => (
+            <div className="flex justify-between items-start mb-6">
+                <div>
+                    <h2 className="text-2xl font-bold text-slate-900">{title}</h2>
+                    <p className="text-slate-500 mt-1">{subtitle}</p>
+                </div>
+                <div className="flex items-center gap-4">
+                    <button className="p-2 text-slate-400 hover:text-slate-600 relative">
+                        <Bell className="w-6 h-6" />
+                        <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
+                    </button>
+                    <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
+                        <div className="text-right">
+                            <p className="text-sm font-medium text-slate-900">Alex Morgan</p>
+                            <p className="text-xs text-slate-500">Procurement Manager</p>
+                        </div>
+                        <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold">
+                            AM
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const StatCard = ({ title, value, change, changeType, icon: Icon, color }) => (
+            <div className="bg-white rounded-xl p-6 card-hover border border-slate-200">
+                <div className="flex justify-between items-start">
+                    <div>
+                        <p className="text-sm font-medium text-slate-500 mb-1">{title}</p>
+                        <h3 className="text-2xl font-bold text-slate-900">{value}</h3>
+                        <div className={`flex items-center gap-1 mt-2 text-sm ${changeType === 'positive' ? 'text-emerald-600' : 'text-red-600'}`}>
+                            {changeType === 'positive' ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownRight className="w-4 h-4" />}
+                            <span>{change}</span>
+                            <span className="text-slate-400 ml-1">vs last month</span>
+                        </div>
+                    </div>
+                    <div className={`p-3 rounded-lg ${color}`}>
+                        <Icon className="w-6 h-6 text-white" />
+                    </div>
+                </div>
+            </div>
+        );
+
+        const StatusBadge = ({ status }) => {
+            const styles = {
+                'Approved': 'bg-emerald-100 text-emerald-700',
+                'Pending': 'bg-amber-100 text-amber-700',
+                'Pending Approval': 'bg-amber-100 text-amber-700',
+                'Received': 'bg-blue-100 text-blue-700',
+                'Draft': 'bg-slate-100 text-slate-700',
+                'Rejected': 'bg-red-100 text-red-700',
+                'Converted to PO': 'bg-purple-100 text-purple-700',
+                'Active': 'bg-emerald-100 text-emerald-700',
+                'Under Review': 'bg-amber-100 text-amber-700',
+                'At Risk': 'bg-red-100 text-red-700',
+            };
+            return (
+                <span className={`status-badge ${styles[status] || 'bg-slate-100 text-slate-700'}`}>
+                    {status}
+                </span>
+            );
+        };
+
+        const PriorityBadge = ({ priority }) => {
+            const colors = {
+                'High': 'bg-red-100 text-red-700 border-red-200',
+                'Medium': 'bg-amber-100 text-amber-700 border-amber-200',
+                'Low': 'bg-slate-100 text-slate-700 border-slate-200',
+            };
+            return (
+                <span className={`px-2 py-1 rounded text-xs font-medium border ${colors[priority]}`}>
+                    {priority}
+                </span>
+            );
+        };
+
+        const Dashboard = () => (
+            <div className="space-y-6 animate-fade-in">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <StatCard 
+                        title="Total Spend (YTD)" 
+                        value="$2.84M" 
+                        change="12.5%" 
+                        changeType="positive" 
+                        icon={DollarSign}
+                        color="bg-blue-500"
+                    />
+                    <StatCard 
+                        title="Open POs" 
+                        value="24" 
+                        change="3" 
+                        changeType="negative" 
+                        icon={ShoppingCart}
+                        color="bg-purple-500"
+                    />
+                    <StatCard 
+                        title="Pending Approvals" 
+                        value="8" 
+                        change="2" 
+                        changeType="positive" 
+                        icon={Clock}
+                        color="bg-amber-500"
+                    />
+                    <StatCard 
+                        title="Supplier Performance" 
+                        value="94.2%" 
+                        change="1.8%" 
+                        changeType="positive" 
+                        icon={TrendingUp}
+                        color="bg-emerald-500"
+                    />
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="bg-white rounded-xl p-6 border border-slate-200">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="font-semibold text-slate-900">Spend vs Budget</h3>
+                            <select className="text-sm border border-slate-300 rounded-lg px-3 py-1">
+                                <option>Last 6 Months</option>
+                                <option>This Year</option>
+                            </select>
+                        </div>
+                        <ResponsiveContainer width="100%" height={300}>
+                            <AreaChart data={spendData}>
+                                <defs>
+                                    <linearGradient id="colorSpend" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.1}/>
+                                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                                    </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                                <XAxis dataKey="month" stroke="#64748b" />
+                                <YAxis stroke="#64748b" tickFormatter={(value) => `$${value/1000}k`} />
+                                <Tooltip formatter={(value) => `$${value.toLocaleString()}`} />
+                                <Area type="monotone" dataKey="spend" stroke="#3b82f6" fillOpacity={1} fill="url(#colorSpend)" strokeWidth={2} />
+                                <Line type="monotone" dataKey="budget" stroke="#ef4444" strokeDasharray="5 5" strokeWidth={2} />
+                            </AreaChart>
+                        </ResponsiveContainer>
+                    </div>
+
+                    <div className="bg-white rounded-xl p-6 border border-slate-200">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="font-semibold text-slate-900">Spend by Category</h3>
+                            <button className="text-blue-600 text-sm font-medium hover:underline">View Details</button>
+                        </div>
+                        <ResponsiveContainer width="100%" height={300}>
+                            <RePieChart>
+                                <Pie
+                                    data={categoryData}
+                                    cx="50%"
+                                    cy="50%"
+                                    innerRadius={60}
+                                    outerRadius={100}
+                                    paddingAngle={5}
+                                    dataKey="value"
+                                >
+                                    {categoryData.map((entry, index) => (
+                                        <Cell key={`cell-${index}`} fill={entry.color} />
+                                    ))}
+                                </Pie>
+                                <Tooltip formatter={(value) => `${value}%`} />
+                            </RePieChart>
+                        </ResponsiveContainer>
+                        <div className="flex flex-wrap gap-3 justify-center mt-4">
+                            {categoryData.map((cat) => (
+                                <div key={cat.name} className="flex items-center gap-2">
+                                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cat.color }}></div>
+                                    <span className="text-sm text-slate-600">{cat.name}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="p-6 border-b border-slate-200 flex justify-between items-center">
+                        <h3 className="font-semibold text-slate-900">Recent Purchase Orders</h3>
+                        <button className="text-blue-600 text-sm font-medium hover:underline">View All</button>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full">
+                            <thead className="bg-slate-50">
+                                <tr>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">PO Number</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Supplier</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Total</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Priority</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                                {mockPurchaseOrders.slice(0, 5).map((po) => (
+                                    <tr key={po.id} className="hover:bg-slate-50">
+                                        <td className="px-6 py-4 text-sm font-medium text-blue-600">{po.id}</td>
+                                        <td className="px-6 py-4 text-sm text-slate-900">{po.supplier}</td>
+                                        <td className="px-6 py-4 text-sm text-slate-600">{po.items} items</td>
+                                        <td className="px-6 py-4 text-sm font-medium text-slate-900">${po.total.toLocaleString()}</td>
+                                        <td className="px-6 py-4"><StatusBadge status={po.status} /></td>
+                                        <td className="px-6 py-4"><PriorityBadge priority={po.priority} /></td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const PurchaseOrders = () => {
+            const [filter, setFilter] = useState('all');
+            
+            const filteredPOs = filter === 'all' 
+                ? mockPurchaseOrders 
+                : mockPurchaseOrders.filter(po => po.status.toLowerCase() === filter);
+
+            return (
+                <div className="space-y-6 animate-fade-in">
+                    <div className="flex justify-between items-center">
+                        <div className="flex gap-2">
+                            {['all', 'pending', 'approved', 'received'].map((f) => (
+                                <button
+                                    key={f}
+                                    onClick={() => setFilter(f)}
+                                    className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${
+                                        filter === f 
+                                            ? 'bg-blue-600 text-white' 
+                                            : 'bg-white text-slate-600 border border-slate-300 hover:bg-slate-50'
+                                    }`}
+                                >
+                                    {f}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex gap-3">
+                            <div className="relative">
+                                <Search className="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" />
+                                <input 
+                                    type="text" 
+                                    placeholder="Search POs..." 
+                                    className="pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64"
+                                />
+                            </div>
+                            <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50">
+                                <Filter className="w-4 h-4" />
+                                Filter
+                            </button>
+                            <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">
+                                <Plus className="w-4 h-4" />
+                                New PO
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <table className="w-full">
+                            <thead className="bg-slate-50">
+                                <tr>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">PO Number</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Supplier</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Total</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Priority</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                                {filteredPOs.map((po) => (
+                                    <tr key={po.id} className="hover:bg-slate-50">
+                                        <td className="px-6 py-4 text-sm font-medium text-blue-600">{po.id}</td>
+                                        <td className="px-6 py-4 text-sm text-slate-900">{po.supplier}</td>
+                                        <td className="px-6 py-4 text-sm text-slate-600">{po.date}</td>
+                                        <td className="px-6 py-4 text-sm text-slate-600">{po.items} items</td>
+                                        <td className="px-6 py-4 text-sm font-medium text-slate-900">${po.total.toLocaleString()}</td>
+                                        <td className="px-6 py-4"><StatusBadge status={po.status} /></td>
+                                        <td className="px-6 py-4"><PriorityBadge priority={po.priority} /></td>
+                                        <td className="px-6 py-4">
+                                            <button className="text-slate-400 hover:text-slate-600">
+                                                <MoreVertical className="w-5 h-5" />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            );
+        };
+
+        const Suppliers = () => (
+            <div className="space-y-6 animate-fade-in">
+                <div className="flex justify-between items-center">
+                    <div className="flex gap-3">
+                        <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50">
+                            <Download className="w-4 h-4" />
+                            Export
+                        </button>
+                    </div>
+                    <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">
+                        <Plus className="w-4 h-4" />
+                        Add Supplier
+                    </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {mockSuppliers.map((supplier) => (
+                        <div key={supplier.id} className="bg-white rounded-xl p-6 border border-slate-200 card-hover">
+                            <div className="flex justify-between items-start mb-4">
+                                <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center text-white font-bold text-lg">
+                                    {supplier.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                                </div>
+                                <StatusBadge status={supplier.status} />
+                            </div>
+                            <h3 className="font-semibold text-slate-900 mb-1">{supplier.name}</h3>
+                            <p className="text-sm text-slate-500 mb-4">{supplier.category}</p>
+                            
+                            <div className="space-y-3">
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-slate-500">Rating</span>
+                                    <div className="flex items-center gap-1">
+                                        <span className="font-medium text-slate-900">{supplier.rating}</span>
+                                        <span className="text-amber-400">★</span>
+                                    </div>
+                                </div>
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-slate-500">On-Time Delivery</span>
+                                    <span className="font-medium text-slate-900">{supplier.onTimeDelivery}%</span>
+                                </div>
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-slate-500">YTD Spend</span>
+                                    <span className="font-medium text-slate-900">${(supplier.spend/1000000).toFixed(2)}M</span>
+                                </div>
+                            </div>
+                            
+                            <div className="mt-4 pt-4 border-t border-slate-200 flex gap-2">
+                                <button className="flex-1 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 rounded-lg">
+                                    View Profile
+                                </button>
+                                <button className="flex-1 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 rounded-lg">
+                                    New PO
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+
+        const Requisitions = () => (
+            <div className="space-y-6 animate-fade-in">
+                <div className="flex justify-between items-center">
+                    <h3 className="text-lg font-semibold text-slate-900">Purchase Requisitions</h3>
+                    <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">
+                        <Plus className="w-4 h-4" />
+                        New Requisition
+                    </button>
+                </div>
+
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <table className="w-full">
+                        <thead className="bg-slate-50">
+                            <tr>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">PR Number</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Requestor</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Department</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Total</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                            {mockRequisitions.map((pr) => (
+                                <tr key={pr.id} className="hover:bg-slate-50">
+                                    <td className="px-6 py-4 text-sm font-medium text-blue-600">{pr.id}</td>
+                                    <td className="px-6 py-4 text-sm text-slate-900">{pr.requestor}</td>
+                                    <td className="px-6 py-4 text-sm text-slate-600">{pr.department}</td>
+                                    <td className="px-6 py-4 text-sm text-slate-600">{pr.date}</td>
+                                    <td className="px-6 py-4 text-sm text-slate-600">{pr.items} items</td>
+                                    <td className="px-6 py-4 text-sm font-medium text-slate-900">${pr.total.toLocaleString()}</td>
+                                    <td className="px-6 py-4"><StatusBadge status={pr.status} /></td>
+                                    <td className="px-6 py-4">
+                                        {pr.status === 'Pending Approval' && (
+                                            <div className="flex gap-2">
+                                                <button className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded text-xs font-medium hover:bg-emerald-200">
+                                                    Approve
+                                                </button>
+                                                <button className="px-3 py-1 bg-red-100 text-red-700 rounded text-xs font-medium hover:bg-red-200">
+                                                    Reject
+                                                </button>
+                                            </div>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        );
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('dashboard');
+
+            const renderContent = () => {
+                switch(activeTab) {
+                    case 'dashboard': return <Dashboard />;
+                    case 'purchase-orders': return <PurchaseOrders />;
+                    case 'suppliers': return <Suppliers />;
+                    case 'requisitions': return <Requisitions />;
+                    default: return (
+                        <div className="flex items-center justify-center h-96 text-slate-400">
+                            <div className="text-center">
+                                <Package className="w-16 h-16 mx-auto mb-4 opacity-50" />
+                                <p className="text-lg">Module under development</p>
+                            </div>
+                        </div>
+                    );
+                }
+            };
+
+            const getTitle = () => {
+                const titles = {
+                    'dashboard': { title: 'Procurement Dashboard', subtitle: 'Overview of purchasing activities and metrics' },
+                    'purchase-orders': { title: 'Purchase Orders', subtitle: 'Manage and track all purchase orders' },
+                    'suppliers': { title: 'Supplier Management', subtitle: 'Vendor database and performance tracking' },
+                    'requisitions': { title: 'Purchase Requisitions', subtitle: 'Internal requests for procurement' },
+                    'rfq': { title: 'RFQ Management', subtitle: 'Request for quotation workflows' },
+                    'receipts': { title: 'Goods Receipt', subtitle: 'Receive and inspect incoming materials' },
+                    'analytics': { title: 'Spend Analytics', subtitle: 'Detailed purchasing analytics and insights' },
+                };
+                return titles[activeTab] || { title: 'Procurement', subtitle: '' };
+            };
+
+            return (
+                <div className="flex min-h-screen bg-slate-50">
+                    <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+                    <div className="ml-64 flex-1 p-8">
+                        <Header title={getTitle().title} subtitle={getTitle().subtitle} />
+                        {renderContent()}
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
